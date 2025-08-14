@@ -1,14 +1,20 @@
 package com.levchenko.cafemngmtsystem.service.impl;
 
+import com.levchenko.cafemngmtsystem.JWT.JwtService;
 import com.levchenko.cafemngmtsystem.constants.CafeConstants;
 import com.levchenko.cafemngmtsystem.dao.UserDao;
 import com.levchenko.cafemngmtsystem.model.User;
 import com.levchenko.cafemngmtsystem.service.UserService;
 import com.levchenko.cafemngmtsystem.utils.CafeUtils;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -17,10 +23,14 @@ import java.util.Objects;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class UserServiceImpl implements UserService
 {
-	@Autowired
-	private UserDao userDao;
+	private final AuthenticationManager authManager;
+	private final UserDao userDao;
+	private final JwtService jwtService;
+
+	private final PasswordEncoder passwordEncoder;
 
 	@Override
 	public ResponseEntity<String> signUp(final Map<String, String> requestMap)
@@ -53,6 +63,41 @@ public class UserServiceImpl implements UserService
 		return CafeUtils.getResponseEntity(CafeConstants.SOMETHING_WENT_WRONG, HttpStatus.INTERNAL_SERVER_ERROR);
 	}
 
+	public ResponseEntity<String> login(Map<String, String> requestMap)
+	{
+		try
+		{
+			Authentication auth = authManager.authenticate(
+					new UsernamePasswordAuthenticationToken(
+							requestMap.get("email"),
+							requestMap.get("password")
+					));
+
+			if (auth.isAuthenticated())
+			{
+				String email = ((UserDetails) auth.getPrincipal()).getUsername();
+				com.levchenko.cafemngmtsystem.model.User user = userDao.findByEmailId(email);
+
+				if ("true".equalsIgnoreCase(user.getStatus()))
+				{
+					final String token = jwtService.generateToken(user.getEmail(), user.getRole());
+					return ResponseEntity.ok("{\"token\":\"" + token + "\"}");
+				}
+				else
+				{
+					return ResponseEntity.badRequest().body("{\"message\":\"Wait for admin approval\"}");
+				}
+			}
+
+		}
+		catch (Exception e)
+		{
+			e.printStackTrace();
+		}
+
+		return ResponseEntity.badRequest().body("{\"message\":\"Bad credentials\"}");
+	}
+
 	private boolean validateSignUpMap(final Map<String, String> requestMap)
 	{
 		return requestMap.containsKey("name")
@@ -68,7 +113,7 @@ public class UserServiceImpl implements UserService
 		user.setName(requestMap.get("name"));
 		user.setContactNumber(requestMap.get("contactNumber"));
 		user.setEmail(requestMap.get("email"));
-		user.setPassword(requestMap.get("password"));
+		user.setPassword(passwordEncoder.encode(requestMap.get("password")));
 		user.setStatus("false");
 		user.setRole("user");
 
