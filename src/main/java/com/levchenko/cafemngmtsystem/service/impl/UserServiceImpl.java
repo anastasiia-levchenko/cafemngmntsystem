@@ -80,7 +80,8 @@ public class UserServiceImpl implements UserService
 
 				if ("true".equalsIgnoreCase(user.getStatus()))
 				{
-					final String token = jwtService.generateToken(user.getEmail(), user.getRole());
+					final String token = jwtService.generateToken(user.getEmail(),
+							user.getRole()); // generates new token every time (issued date and exp date is always different)
 					return ResponseEntity.ok("{\"token\":\"" + token + "\"}");
 				}
 				else

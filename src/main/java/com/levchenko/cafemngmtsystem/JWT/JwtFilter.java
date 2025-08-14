@@ -1,12 +1,12 @@
 package com.levchenko.cafemngmtsystem.JWT;
 
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
@@ -21,11 +21,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter
 {
-	private final JwtService jwtUtil;
+	private final JwtService jwtService;
 	private final CustomUserDetailService userDetailService;
-
-	private Claims claims;
-	private String username;
 
 	@Override
 	protected void doFilterInternal(final HttpServletRequest httpServletRequest, final HttpServletResponse httpServletResponse,
@@ -39,18 +36,18 @@ public class JwtFilter extends OncePerRequestFilter
 		{
 			final String authorizationHeader = httpServletRequest.getHeader("Authorization");
 			String token = null;
+			String username = null;
 
 			if (Objects.nonNull(authorizationHeader) && authorizationHeader.startsWith("Bearer "))
 			{
 				token = authorizationHeader.substring(7);
-				username = jwtUtil.extractUserNameFromToken(token);
-				claims = jwtUtil.extractAllClaims(token);
+				username = jwtService.extractUserNameFromToken(token);
 			}
 
 			if (Objects.nonNull(username) && SecurityContextHolder.getContext().getAuthentication() == null)
 			{
 				final UserDetails userDetails = userDetailService.loadUserByUsername(username);
-				if (jwtUtil.validateToken(token, userDetails))
+				if (jwtService.validateToken(token, userDetails))
 				{
 					final UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken = new UsernamePasswordAuthenticationToken(
 							userDetails, null, userDetails.getAuthorities());
@@ -63,18 +60,25 @@ public class JwtFilter extends OncePerRequestFilter
 		}
 	}
 
-	public boolean isAdmin()
+	public boolean isRole(final String role)
 	{
-		return "admin".equalsIgnoreCase((String) claims.get("role"));
+		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+		if (auth != null && auth.getAuthorities() != null)
+		{
+			return auth.getAuthorities().stream()
+					.anyMatch(a -> a.getAuthority().equalsIgnoreCase(role));
+		}
+		return false;
 	}
 
-	public boolean isUser()
+	public String getCurrentUsername()
 	{
-		return "user".equalsIgnoreCase((String) claims.get("role"));
+		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+		if (auth != null && auth.getPrincipal() instanceof UserDetails)
+		{
+			return ((UserDetails) auth.getPrincipal()).getUsername();
+		}
+		return null;
 	}
 
-	public String getCurrentUser()
-	{
-		return username;
-	}
 }
